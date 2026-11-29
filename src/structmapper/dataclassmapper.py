@@ -7,7 +7,9 @@ from typing import (
     Any,
     Dict,
     List,
+    Set,
     Generic,
+    Iterator,
     Literal,
     Tuple,
     Type,
@@ -20,6 +22,8 @@ from typing import (
 )
 from collections.abc import Mapping
 import sys
+import keyword
+import re
 from inspect import cleandoc
 import warnings
 
@@ -593,8 +597,14 @@ def _make_schema(cls: Any, defs_root: bool, refs: Dict[type, str], parent_dir: P
 
     raise TypeError(f"unknown type {cls} ({origin})")
 
+def _sanitize_identifier(name: str, fallback: str = "item") -> str:
+    s = re.sub(r"\W+", "_", name.strip()).strip("_")
+    if not s or s[0].isdigit():
+        s = f"_{s}" if s else fallback
+    return f"{s}_" if keyword.iskeyword(s) else s
+
 def _choose_unique_defs_name(cls: type, defs_: Dict[str, type]) -> str:
-    name = cls.__name__
+    name = _sanitize_identifier(cls.__name__)
     if name in defs_.keys():
         i = 2
         while (candidate := f"{name}_{i}") in defs_.keys():
@@ -637,3 +647,85 @@ def to_schema(cls: Union[type, Any], refs: Dict[type, str] = {}, parent_dir: Pat
     if defs:
         root["$defs"] = defs
     return root
+
+def _iter_schema_nodes(schema: JSON) -> Iterator[Dict[str, JSON]]:
+    if not isinstance(schema, dict):
+        return
+
+    yield schema
+
+    for keyword in (
+        "$defs",
+        "definitions",
+        "properties",
+        "patternProperties",
+        "dependentSchemas",
+    ):
+        schemas = schema.get(keyword)
+        if isinstance(schemas, dict):
+            for child in schemas.values():
+                yield from _iter_schema_nodes(child)
+
+    for keyword in (
+        "additionalProperties",
+        "unevaluatedProperties",
+        "propertyNames",
+        "not",
+        "if",
+        "then",
+        "else",
+        "contains",
+        "additionalItems",
+        "unevaluatedItems",
+        "contentSchema",
+    ):
+        yield from _iter_schema_nodes(schema.get(keyword))
+
+    items = schema.get("items")
+    if isinstance(items, list):
+        for child in items:
+            yield from _iter_schema_nodes(child)
+    else:
+        yield from _iter_schema_nodes(items)
+
+    for keyword in ("allOf", "anyOf", "oneOf", "prefixItems"):
+        schemas = schema.get(keyword)
+        if isinstance(schemas, list):
+            for child in schemas:
+                yield from _iter_schema_nodes(child)
+
+    dependencies = schema.get("dependencies")
+    if isinstance(dependencies, dict):
+        for dependency in dependencies.values():
+            if isinstance(dependency, (dict, bool)):
+                yield from _iter_schema_nodes(dependency)
+
+def find_external_refs(schema: JSON) -> List[str]:
+    """Return unique non-fragment $ref values in schema-valued keywords."""
+    refs: List[str] = []
+    seen: Set[str] = set()
+    for node in _iter_schema_nodes(schema):
+        ref = node.get("$ref")
+        if not isinstance(ref, str):
+            continue
+        if "#" in ref:
+            path, _separator, _pointer = ref.rpartition("#")
+        else:
+            path, _separator, _pointer = ref, "", ""
+        if path and ref not in seen:
+            seen.add(ref)
+            refs.append(ref)
+    return refs
+
+def replace_external_refs(schema: JSON, map: Dict[str, str]) -> None:
+    """Replace mapped external $ref values in place, leaving schema data untouched."""
+    for node in _iter_schema_nodes(schema):
+        ref = node.get("$ref")
+        if not isinstance(ref, str):
+            continue
+        if "#" in ref:
+            path, separator, pointer = ref.rpartition("#")
+        else:
+            path, separator, pointer = ref, "", ""
+        if path and path in map:
+            node["$ref"] = map[path] + (separator + pointer if separator else "")

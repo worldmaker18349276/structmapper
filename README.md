@@ -283,6 +283,17 @@ std::map<std::type_index, std::string> refs = { { typeid(Socket), "socket.schema
 auto schema = structmapper::to_schema<Camera>(refs);
 ```
 
+To bundle generated schemas and their local `$ref` dependencies into one directory:
+
+```sh
+python3 path/to/structmapper/cmake/schema_aggregate.py \
+  --manifest path/to/package-a/manifest.json \
+  --manifest path/to/package-b/manifest.json \
+  --output path/to/bundled
+```
+
+The tool copies referenced schemas transitively, rewrites their external `$ref` paths, and adds all bundled schemas to the output manifest's `types` map.
+
 ## Strings and string-enums: `strenum.hpp`
 
 No dependencies beyond the standard library, macro `CTSTR` requires GNU string-literal operator template extension.

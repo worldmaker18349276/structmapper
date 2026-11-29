@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
-from structmapper.dataclassmapper import to_schema
+from structmapper.dataclassmapper import to_schema, find_external_refs
 
 
 def _resolve(spec: str) -> type:
@@ -44,12 +44,19 @@ def generate(type_specs: List[str], output_dir: Path) -> None:
 
     classes: Dict[type, str] = {_resolve(spec): spec for spec in type_specs}
     refs: Dict[type, str] = {cls: sanitize_identifier(spec) + ".schema.json" for cls, spec in classes.items()}
-    manifest = {"types": {classes[cls]: schema_name for cls, schema_name in refs.items()}}
+    external_refs: List[str] = []
+    manifest: Dict[str, object] = {
+        "types": {classes[cls]: schema_name for cls, schema_name in refs.items()},
+        "refs": external_refs,
+    }
 
     for cls, schema_name in refs.items():
         refs_ = dict(refs)
         del refs_[cls]
         schema = to_schema(cls, refs_)
+        for external_ref in find_external_refs(schema):
+            if external_ref.startswith("/") and external_ref not in external_refs:
+                external_refs.append(external_ref)
         (output_dir / schema_name).write_text(json.dumps(schema, indent=2, sort_keys=False))
 
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=False))

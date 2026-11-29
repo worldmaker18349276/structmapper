@@ -4,7 +4,16 @@ from typing import Any, Dict, List, Literal, Mapping
 from unittest.mock import patch, mock_open
 import json
 
-from structmapper.dataclassmapper import ExternalType, from_json, to_schema, TypeMismatchWarning, UnknownWarning, MissingWarning, type_check
+from structmapper.dataclassmapper import (
+    ExternalType,
+    from_json,
+    replace_external_refs,
+    to_schema,
+    TypeMismatchWarning,
+    UnknownWarning,
+    MissingWarning,
+    type_check,
+)
 
 
 @dataclass
@@ -406,6 +415,40 @@ class TestToSchema(unittest.TestCase):
 
     def test_any(self):
         self.assertEqual(to_schema(Any), {})
+
+    def test_replace_external_refs(self):
+        schema = {
+            "properties": {
+                "external": {"$ref": "old.schema.json"},
+                "data": {"default": {"$ref": "old.schema.json"}},
+                "local": {"$ref": "#/$defs/Local"},
+            },
+            "$defs": {
+                "external": {"$ref": "old.schema.json"},
+            },
+        }
+
+        replace_external_refs(
+            schema,
+            {
+                "old.schema.json": "new.schema.json",
+                "#/$defs/Local": "not-replaced",
+            },
+        )
+
+        self.assertEqual(
+            schema,
+            {
+                "properties": {
+                    "external": {"$ref": "new.schema.json"},
+                    "data": {"default": {"$ref": "old.schema.json"}},
+                    "local": {"$ref": "#/$defs/Local"},
+                },
+                "$defs": {
+                    "external": {"$ref": "new.schema.json"},
+                },
+            },
+        )
 
     def test_scalar(self):
         self.assertEqual(
