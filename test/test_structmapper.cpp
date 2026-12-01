@@ -160,6 +160,27 @@ struct SelfRec {
     END_STRUCT()
 };
 
+class Base {
+public:
+    std::string frame_id = "base_link";
+    double rate = 30.0;
+
+    BEGIN_STRUCT("base")
+        FIELD(frame_id, "tf frame")
+        FIELD(rate,     "Hz")
+    END_STRUCT()
+};
+
+class Derived : public Base {
+public:
+    double fov = 60.0;
+
+    BEGIN_STRUCT("derived")
+        BASE_STRUCT(Base)
+        FIELD(fov, "field of view")
+    END_STRUCT()
+};
+
 using MyEnum = ::strenum::StringEnum<CTSTR("foo"), CTSTR("bar"), CTSTR("a")>;
 
 // =======================================================================
@@ -388,6 +409,23 @@ TEST(StructToJson, RawArraySchema) {
     };
 
     EXPECT_EQ(schema, expect);
+}
+
+TEST(StructToJson, InheritanceToJson) {
+    Derived derived;
+    derived.frame_id = "base";
+    derived.rate = 15.0;
+    derived.fov = 1.0;
+    
+    json j = structmapper::convert_to_json(derived);
+
+    json expected = {
+        {"frame_id", "base"},
+        {"rate", 15.0},
+        {"fov", 1.0},
+    };
+
+    EXPECT_EQ(j, expected);
 }
 
 
@@ -628,6 +666,22 @@ TEST(StructFromJson, DefaultConstructedTargetGetsDocumentedFallbackBehavior) {
     EXPECT_TRUE(cam.enabled);
 }
 
+TEST(StructFromJson, InheritanceFromJson) {
+    Derived derived;
+    json j = {
+        {"frame_id", "base"},
+        {"rate", 15.0},
+        {"fov", 1.0},
+    };
+
+    structmapper::FromJsonStats stats;
+    structmapper::from_json(derived, j, stats.logger());
+
+    EXPECT_EQ(derived.frame_id, "base");
+    EXPECT_EQ(derived.rate, 15.0);
+    EXPECT_EQ(derived.fov, 1.0);
+}
+
 TEST(FromJsonStats, SummaryIsNonEmptyAndOkReflectsOnlyTypeMismatches) {
     structmapper::FromJsonStats stats;
     stats.loaded = 5;
@@ -852,6 +906,33 @@ TEST(ToSchema, SchemaWithExternalType) {
                     }
                 }},
                 {"description", "position of pose"}
+            }}
+        }},
+        {"type", "object"}
+    };
+
+    EXPECT_EQ(schema, expect);
+}
+
+TEST(ToSchema, Inheritance) {
+    json schema = structmapper::to_schema<Derived>();
+    json expect = {
+        {"description", "derived"},
+        {"properties", {
+            {"fov", {
+                {"default", 60.0},
+                {"description", "field of view"},
+                {"type", "number"}
+            }},
+            {"frame_id", {
+                {"default", "base_link"},
+                {"description", "tf frame"},
+                {"type", "string"}
+            }},
+            {"rate", {
+                {"default", 30.0},
+                {"description", "Hz"},
+                {"type", "number"}
             }}
         }},
         {"type", "object"}

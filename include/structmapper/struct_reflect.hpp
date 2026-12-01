@@ -585,6 +585,11 @@ public:                                                                        \
         static const auto fields_ = std::tuple_cat(                            \
             std::tuple<>{}
 
+// Splice in the fields of a (public) base class, in declaration order.
+// Works for intrusively- or externally-reflected bases.
+#define BASE_STRUCT(BASE) \
+            , ::structmapper::reflect_fields(static_cast<const BASE&>(*this))
+
 #define FIELD_NAMED(VAR, NAME, DESC)                                           \
             , std::make_tuple([]() { \
                 using FieldType = ::structmapper::field_type_t<decltype((std::declval<ReflectSelf&>().VAR))>; \
@@ -624,6 +629,9 @@ namespace structmapper {                                                      \
         static const auto& fields() {                                         \
             static const auto fields_ = std::tuple_cat(                       \
                 std::tuple<>{}
+
+#define BASE_EXTERNAL_STRUCT(BASE) \
+                , ::structmapper::ExternalReflectTraits<BASE>::fields()
 
 #define FIELD_EXPR_NAMED(EXPR, NAME, DESC) \
                 , std::make_tuple([]() { \
