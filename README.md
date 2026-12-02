@@ -87,14 +87,35 @@ Dependencies: `struct_reflect` â†’ `strenum`; `struct_equal`, `struct_to_json` â
 
 Not supported: `std::unordered_map`, non-string map keys, plain `enum`s (wrap in `enum_proxy`).
 
-## Intrusive reflection
+## Reflection macro
 
 | Macro | Meaning |
 |---|---|
-| `BEGIN_STRUCT(DESC)` | Start declaration (switches access to `public:`) |
+| `BEGIN_STRUCT(DESC)` | Start intrinsive declaration (switches access to `public:`) |
+| `BASE_STRUCT(BASE)` | Inherit from class `BASE` |
 | `FIELD(VAR, DESC)` | Register member `VAR`, serialized under its identifier |
 | `FIELD_NAMED(VAR, NAME, DESC)` | Same, with an explicit name |
-| `END_STRUCT()` | End declaration |
+| `END_STRUCT()` | End intrinsive declaration |
+| `BEGIN_EXTERNAL_STRUCT(TYPE, DESC)` | Start external declaration |
+| `BASE_EXTERNAL_STRUCT(BASE)` | Inherit from class `BASE`, for external declaration |
+| `FIELD_EXPR_NAMED(EXPR, NAME, DESC)` | Register expression `EXPR`, can also be used in intrinsive declaration |
+| `END_EXTERNAL_STRUCT()` | End external declaration |
+
+## Intrusive reflection
+
+```cpp
+struct Camera {
+    double fov = 60.0;
+    std::array<int, 2> resolution = {1920, 1080};
+    std::string kind = "pinhole";
+
+    BEGIN_STRUCT("camera parameters")
+        FIELD(fov,        "field of view, degrees")
+        FIELD(resolution, "resolution of image")
+        FIELD(kind,       "camera projection kind")
+    END_STRUCT()
+};
+```
 
 No commas between fields. Nested reflected structs just work.
 
