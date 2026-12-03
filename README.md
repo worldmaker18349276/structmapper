@@ -304,13 +304,25 @@ std::map<std::type_index, std::string> refs = { { typeid(Socket), "socket.schema
 auto schema = structmapper::to_schema<Camera>(refs);
 ```
 
+For build-time C++ schema generation, call `structmapper_generate_schemas()` from CMake:
+
+```cmake
+structmapper_generate_schemas(
+  TARGET      camera_schema
+  TYPES       Camera network::Socket
+  HEADERS     "${CMAKE_CURRENT_SOURCE_DIR}/include/my_package/types.hpp"
+  OUTPUT      "${CMAKE_CURRENT_SOURCE_DIR}/schema/cpp"
+  LIKE_TARGET my_existing_node
+)
+```
+
 To bundle generated schemas and their local `$ref` dependencies into one directory:
 
 ```sh
 python3 path/to/structmapper/cmake/schema_aggregate.py \
-  --manifest path/to/package-a/manifest.json \
-  --manifest path/to/package-b/manifest.json \
-  --output path/to/bundled
+  --manifest path/to/package-a/schema/cpp/manifest.json \
+  --manifest path/to/package-b/schema/cpp/manifest.json \
+  --output path/to/bundled/schema
 ```
 
 The tool copies referenced schemas transitively, rewrites their external `$ref` paths, and adds all bundled schemas to the output manifest's `types` map.
@@ -359,3 +371,48 @@ Some conversions are lossy:
 | JSON integer → `TypeInt` if it fits 32 bits, else `TypeDouble` | ERROR if it doesn't fit |
 
 Logging mirrors `FromJsonStats` (`XmlRpcToJsonStats`, `JsonToXmlRpcStats`; `ok()` is false when a lossy replacement or oversized integer occurred). With no logger, a printing one is used.
+
+## `dataclassmapper.py`
+
+The Python mapper provides JSON loading, validation, and JSON Schema generation for dataclasses:
+
+```python
+from dataclasses import dataclass
+from structmapper.dataclassmapper import FromJson, from_json, to_schema, type_check
+
+@dataclass
+class Camera(FromJson):
+    name: str
+    width: int = 640
+
+camera = Camera.from_json({"name": "front", "width": 1280})
+# or: camera = from_json(Camera, {...})
+
+schema = Camera.to_schema()
+# or: schema = to_schema(Camera)
+
+print(type_check(Camera, camera))
+```
+
+`from_json()` recursively constructs dataclasses and supports `Any`, `None`, `bool`, `int`, `float`, `str`, `List[T]`, `Dict[str, T]`, `Tuple[T, ...]`, fixed-length tuples, and `Literal[...]`. Scalars are checked strictly (`True` is not an `int`). `type_check()` validates an existing object in depth.
+
+External schemas can be referenced with:
+
+```python
+from typing import Literal
+
+field: 'ExternalType[Literal["other.schema.json"]]'
+```
+
+Pass `check_external=True` to `from_json()` or `type_check()` to load and validate the referenced schema. External references can be remapped after generation with `replace_external_refs()`.
+
+For build-time generation, call `structmapper_generate_python_schemas()` from CMake:
+
+```cmake
+structmapper_generate_python_schemas(
+  TARGET      camera_schema
+  TYPES       my_package.camera:Camera
+  SOURCES     "${CMAKE_CURRENT_SOURCE_DIR}/src/my_package/camera.py"
+  OUTPUT      "${CMAKE_CURRENT_SOURCE_DIR}/schema/python"
+)
+```
