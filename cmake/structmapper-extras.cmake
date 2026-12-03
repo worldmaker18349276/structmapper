@@ -200,7 +200,7 @@ function(structmapper_generate_python_schemas)
         list(APPEND _type_args "--type" "${_t}")
     endforeach()
 
-    set(_stamp "${SMS_OUTPUT}/manifest.json")
+    set(_stamp "${SMPS_OUTPUT}/manifest.json")
     add_custom_command(
         OUTPUT  ${_stamp}
         COMMAND ${CMAKE_COMMAND} -E make_directory "${SMPS_OUTPUT}"
